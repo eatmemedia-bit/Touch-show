@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Облако частиц</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#eee;font:14px system-ui,sans-serif}
+main{width:min(1240px,100% - 32px);margin:24px auto}header,nav,summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:12px}h1{font-size:clamp(23px,4vw,36px);margin:0;font-weight:600}
+button,summary{background:#24252c;border:1px solid #494b58;color:inherit;padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+button:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid #92baff;outline-offset:3px}
+#stage{position:relative;background:#141417;border:1px solid #33353e}canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:crosshair}
+#stage:fullscreen canvas{width:100%;height:100%;aspect-ratio:auto}p{color:#b4b6c1;margin:10px 0}
+details{margin-top:12px}summary{display:list-item;width:max-content}.controls{display:flex;gap:14px 22px;flex-wrap:wrap;padding:12px 0}
+label{display:flex;flex-direction:column;gap:5px}input{accent-color:#7ba7ff}#status:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Облако частиц</h1><nav aria-label="Управление"><button id="pause">Пауза</button><button id="reset">Сбросить ракурс</button><button id="full">На весь экран</button><button id="record">Записать ролик</button></nav></header>
+<div id="stage"><canvas id="canvas" tabindex="0" aria-label="Интерактивное трёхмерное облако частиц" aria-describedby="help"></canvas></div>
+<p id="help">ЛКМ или касание — окраска и завихрение. ПКМ и движение мыши — поворот. Колесо — масштаб. С клавиатуры используйте стрелки, + / − и пробел.</p>
+<details><summary>Настройки сцены</summary><div class="controls">
+<label>Размер пятна<input id="radius" type="range" min=".05" max=".45" step=".005" value=".25"></label>
+<label>Мягкость края<input id="edge" type="range" min=".02" max="1" step=".01" value=".63"></label>
+<label>Сила воздействия<input id="force" type="range" min="0" max="5" step=".05" value="1.5"></label>
+<label>Память цвета, сек.<input id="memory" type="range" min=".1" max="4" step=".05" value="1"></label>
+<label>Цвет пятна<input id="tint" type="color" value="#285bff"></label>
+<label>Цвет частиц 1<input id="cool" type="color" value="#00645e"></label>
+<label>Цвет частиц 2<input id="warm" type="color" value="#ea3218"></label>
+<label>Самосвечение<input id="emission" type="range" min="0" max="1" step=".01" value=".55"></label>
+<label>Общее движение<input id="motion" type="range" min="0" max="3" step=".01" value="1"></label>
+<label>Автоповорот<input id="spin" type="range" min="-60" max="60" step="1" value="0"></label>
+</div></details><p id="status" role="status"></p>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const canvas = byId('canvas');
+const status = byId('status');
+const value = id => byId(id).valueAsNumber;
+const color = id => byId(id).value.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+try { start(); } catch (error) {
+  status.textContent = 'Для просмотра нужен браузер с поддержкой WebGL 2.';
+  console.error(error);
+}
+function start() {
+  const gl = canvas.getContext('webgl2', {alpha:false, antialias:true});
+  if (!gl) throw new Error('WebGL 2 unavailable');
+  const program = (vertex, fragment) => {
+    const shader = (type, source) => {
+      const result = gl.createShader(type);
+      gl.shaderSource(result, source);
+      gl.compileShader(result);
+      if (!gl.getShaderParameter(result, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(result));
+      return result;
+    };
+    const result = gl.createProgram();
+    const vs = shader(gl.VERTEX_SHADER, vertex), fs = shader(gl.FRAGMENT_SHADER, fragment);
+    gl.attachShader(result, vs); gl.attachShader(result, fs); gl.linkProgram(result);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(result));
+    return result;
+  };
+  const backdrop = program(`#version 300 es
+    out vec2 uv;
+    void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`,
+  `#version 300 es
+    precision highp float; in vec2 uv; out vec4 pixel;
+    void main(){float v=exp(-5.4*dot(uv-.5,uv-.5));pixel=vec4(vec3(.026,.028,.034)+v*vec3(.19,.185,.185),1.);}`);
+  const cubes = program(`#version 300 es
+    layout(location=0) in vec3 vertex;
+    layout(location=1) in vec3 normal;
+    layout(location=2) in vec3 center;
+    layout(location=3) in vec3 direction;
+    layout(location=4) in vec3 appearance;
+    uniform mat3 view;
+    uniform vec3 tint,cool,warm;
+    uniform float aspect,zoom,emission;
+    out vec3 shade;
+    void main(){
+      vec3 forward=normalize(direction+vec3(.00001,.00001,.00001));
+      vec3 up=abs(forward.y)>.96?vec3(1.,0.,0.):vec3(0.,1.,0.);
+      vec3 side=normalize(cross(up,forward)); up=cross(forward,side);
+      mat3 orientation=mat3(forward,up,side);
+      vec3 point=view*(center+orientation*(vertex*vec3(.12,.039,.037)*appearance.z));
+      float depth=13.-point.z, f=2.46*zoom;
+      gl_Position=vec4(point.x*f/aspect,point.y*f,depth*1.022-2.02,depth);
+      vec3 n=orientation*normal;
+      float key=max(0.,dot(n,normalize(vec3(.25,.65,1.))));
+      float fill=max(0.,dot(n,normalize(vec3(-.2,-.25,-1.))));
+      vec3 base=mix(cool,warm,smoothstep(.15,.83,appearance.x));
+      vec3 paint=mix(base,tint,appearance.y);
+      shade=paint*(.16+.86*key+.31*fill)+tint*(appearance.y*emission*.72);
+    }`,
+  `#version 300 es
+    precision highp float; in vec3 shade; out vec4 pixel;
+    void main(){pixel=vec4(clamp(shade,0.,1.),1.);}`);
+  const mesh = [];
+  for (let a = 0; a < 3; a++) for (const sign of [-1, 1]) {
+    const b = (a + 1) % 3, c = (a + 2) % 3;
+    const points = [[-1,-1],[1,-1],[1,1],[-1,1]];
+    const n = [0,0,0]; n[a] = sign;
+    for (const index of (sign > 0 ? [0,1,2,0,2,3] : [0,2,1,0,3,2])) {
+      const p = [0,0,0]; p[a] = sign; p[b] = points[index][0]; p[c] = points[index][1];
+      mesh.push(...p, ...n);
+    }
+  }
+  const count = 14000, stride = 9;
+  const particles = new Float32Array(count * stride);
+  const velocity = new Float32Array(count * 3);
+  const lifetime = new Float32Array(count);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vertices = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW);
+  for (let index = 0; index < 2; index++) {
+    gl.enableVertexAttribArray(index); gl.vertexAttribPointer(index, 3, gl.FLOAT, false, 24, index * 12);
+  }
+  const instances = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+  gl.bufferData(gl.ARRAY_BUFFER, particles.byteLength, gl.DYNAMIC_DRAW);
+  for (let index = 0; index < 3; index++) {
+    gl.enableVertexAttribArray(index + 2);
+    gl.vertexAttribPointer(index + 2, 3, gl.FLOAT, false, stride * 4, index * 12);
+    gl.vertexAttribDivisor(index + 2, 1);
+  }
+  const uniforms = Object.fromEntries(['view','aspect','zoom','tint','cool','warm','emission'].map(n => [n,gl.getUniformLocation(cubes,n)]));
+  const pointer = {x:.5, y:.5, paint:false, orbit:false};
+  let yaw=.42, pitch=.12, zoom=1, elapsed=0, previous=performance.now(), paused=false;
+  function seed(i, initial=false) {
+    const j=i*stride,k=i*3;
+    const angle=Math.random()*Math.PI*2, ring=.4+Math.random()*1.85;
+    const lane=(Math.random()-.5)*2;
+    particles[j]=Math.cos(angle)*ring+lane*.7;
+    particles[j+1]=Math.sin(angle)*ring*.88+Math.sin(angle*2)*.7;
+    particles[j+2]=(Math.random()-.5)*2.8+Math.cos(angle)*.8;
+    velocity[k]=-.55*Math.sin(angle); velocity[k+1]=.55*Math.cos(angle); velocity[k+2]=.12;
+    particles[j+3]=velocity[k]; particles[j+4]=velocity[k+1]; particles[j+5]=velocity[k+2];
+    particles[j+6]=Math.random(); particles[j+7]=0; particles[j+8]=initial?.45+Math.random()*.55:.035;
+    lifetime[i]=initial?Math.random()*20:0;
+  }
+  for(let i=0;i<count;i++) seed(i,true);
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt=Math.min(.032,(now-previous)/1000); previous=now;
+    const width=Math.max(2,Math.round(canvas.clientWidth*Math.min(devicePixelRatio,1.5)));
+    const height=Math.max(2,Math.round(canvas.clientHeight*Math.min(devicePixelRatio,1.5)));
+    if (canvas.width!==width||canvas.height!==height) {canvas.width=width;canvas.height=height;}
+    const aspect=width/height;
+    if(!paused && !pointer.orbit) yaw+=value('spin')*dt*Math.PI/180;
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch);
+    const view=[cy,sx*sy,-cx*sy,0,cx,sx,sy,-sx*cy,cx*cy];
+    if(!paused) {
+      const speed=value('motion'), step=dt*speed, radius=value('radius'), edge=value('edge');
+      const force=value('force'), memory=value('memory');
+      elapsed+=step;
+      for(let i=0;i<count;i++) {
+        const j=i*stride,k=i*3;
+        let x=particles[j],y=particles[j+1],z=particles[j+2];
+        const d=13-(view[2]*x+view[5]*y+view[8]*z);
+        const scale=1.23*zoom/d;
+        const dx=(.5+(view[0]*x+view[6]*z)*scale/aspect-pointer.x)*aspect;
+        const dy=.5+(view[1]*x+view[4]*y+view[7]*z)*scale-pointer.y;
+        const dist=Math.hypot(dx,dy);
+        const w=pointer.paint && d>1 ? clamp((radius-dist)/(radius*edge),0,1) : 0;
+        const weight=w*w*(3-2*w);
+        const paint=particles[j+7];
+        particles[j+7]=weight>paint?paint+(weight-paint)*(1-Math.exp(-dt*9)):Math.max(0,paint-dt/memory);
+        const phase=elapsed*.29;
+        let ax=Math.sin(y*.81+phase)-Math.cos(z*.75-phase)-y*.29-x*.10;
+        let ay=Math.sin(z*.75+phase)-Math.cos(x*.81-phase)+x*.29-y*.10;
+        let az=Math.sin(x*.81+phase)-Math.cos(y*.81-phase)-z*.16;
+        if(weight>0) {
+          const swirl=force*weight, inverse=1/Math.max(.018,dist);
+          const tangentialX=-dy*inverse, tangentialY=dx*inverse;
+          ax+=swirl*(.9*view[0]*tangentialX+.9*view[1]*tangentialY+.42*Math.sin(z*1.3+phase));
+          ay+=swirl*(.9*view[4]*tangentialY+.42*Math.sin(x*1.3-phase));
+          az+=swirl*(.9*view[6]*tangentialX+.9*view[7]*tangentialY+.42*Math.sin(y*1.3+phase));
+        }
+        const drag=Math.exp(-.72*step);
+        velocity[k]=(velocity[k]+ax*step)*drag;
+        velocity[k+1]=(velocity[k+1]+ay*step)*drag;
+        velocity[k+2]=(velocity[k+2]+az*step)*drag;
+        x+=velocity[k]*step; y+=velocity[k+1]*step; z+=velocity[k+2]*step;
+        lifetime[i]+=step;
+        if(lifetime[i]>23+particles[j+6]*13 || x*x+y*y+z*z>94) {seed(i);continue;}
+        particles[j]=x; particles[j+1]=y; particles[j+2]=z;
+        particles[j+3]=velocity[k]; particles[j+4]=velocity[k+1]; particles[j+5]=velocity[k+2];
+        particles[j+8]=Math.min(.5+particles[j+6]*.7,.035+lifetime[i]*1.3)*clamp((23+particles[j+6]*13-lifetime[i])*2,.035,1);
+      }
+    }
+    gl.viewport(0,0,width,height); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.useProgram(backdrop); gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.DEPTH_TEST); gl.useProgram(cubes);
+    gl.uniformMatrix3fv(uniforms.view,false,view);
+    gl.uniform1f(uniforms.aspect,aspect); gl.uniform1f(uniforms.zoom,zoom);
+    gl.uniform1f(uniforms.emission,value('emission'));
+    for(const id of ['tint','cool','warm']) gl.uniform3fv(uniforms[id],color(id));
+    gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferSubData(gl.ARRAY_BUFFER,0,particles);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,36,count);
+  }
+  function position(event) {
+    const bounds=canvas.getBoundingClientRect();
+    pointer.x=clamp((event.clientX-bounds.left)/bounds.width,0,1);
+    pointer.y=clamp(1-(event.clientY-bounds.top)/bounds.height,0,1);
+  }
+  canvas.addEventListener('contextmenu', event=>event.preventDefault());
+  canvas.addEventListener('pointerdown', event=>{
+    if(event.button!==0 && event.button!==2)return;
+    position(event);canvas.setPointerCapture(event.pointerId);
+    pointer.orbit=event.button===2;pointer.paint=!pointer.orbit;
+  });
+  canvas.addEventListener('pointermove',event=>{
+    const x=pointer.x,y=pointer.y;position(event);
+    if(pointer.orbit){yaw+=(pointer.x-x)*5;pitch=clamp(pitch-(pointer.y-y)*4,-1.38,1.38);}
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(name,()=>{pointer.paint=false;pointer.orbit=false;});
+  canvas.addEventListener('wheel',event=>{event.preventDefault();zoom=clamp(zoom*Math.exp(-event.deltaY*(event.deltaMode===1?.036:.0014)),.48,2.4);},{passive:false});
+  canvas.addEventListener('keydown',event=>{
+    if(event.key===' ')pointer.paint=true;
+    else if(event.key==='ArrowLeft')yaw-=.11;
+    else if(event.key==='ArrowRight')yaw+=.11;
+    else if(event.key==='ArrowUp')pitch=clamp(pitch+.1,-1.38,1.38);
+    else if(event.key==='ArrowDown')pitch=clamp(pitch-.1,-1.38,1.38);
+    else if(event.key==='+'||event.key==='=')zoom=clamp(zoom*1.1,.48,2.4);
+    else if(event.key==='-')zoom=clamp(zoom/1.1,.48,2.4);
+    else return;
+    event.preventDefault();
+  });
+  canvas.addEventListener('keyup',event=>{if(event.key===' ')pointer.paint=false;});
+  canvas.addEventListener('blur',()=>{pointer.paint=pointer.orbit=false;});
+  byId('pause').onclick=()=>{paused=!paused;byId('pause').textContent=paused?'Продолжить':'Пауза';};
+  byId('reset').onclick=()=>{yaw=.42;pitch=.12;zoom=1;};
+  byId('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await byId('stage').requestFullscreen();}catch{status.textContent='Полноэкранный режим недоступен.';}};
+  let recorder, stream;
+  byId('record').onclick=()=>{
+    if(recorder?.state==='recording'){recorder.stop();return;}
+    if(!canvas.captureStream||!window.MediaRecorder){status.textContent='Запись не поддерживается этим браузером.';return;}
+    try {
+      stream=canvas.captureStream(30);
+      const mime=['video/webm;codecs=vp8','video/webm','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type));
+      recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:6500000}:undefined);
+      const chunks=[];
+      recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+      recorder.onstop=()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        byId('record').textContent='Записать ролик';
+        const type=recorder.mimeType||'video/webm';
+        const url=URL.createObjectURL(new Blob(chunks,{type}));
+        const link=document.createElement('a');link.href=url;link.download=type.includes('mp4')?'particles.mp4':'particles.webm';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        status.textContent='Запись готова.';
+      };
+      recorder.start();byId('record').textContent='Остановить запись';status.textContent='Идёт запись.';
+    }catch(error){stream?.getTracks().forEach(track=>track.stop());status.textContent='Запись не запустилась.';console.error(error);}
+  };
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
