@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maelstrom — интерактивная жидкость</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111719;color:#ecf0ef;font:1rem system-ui,sans-serif}
+main{width:min(100% - 2rem,88rem);margin:auto;padding:2rem 0}header{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem}
+h1{font-size:clamp(2.4rem,7vw,5rem);line-height:.96;font-weight:470;letter-spacing:-.06em;margin:0}
+p{margin:.65rem 0 0;color:#afbfbe}nav{display:flex;gap:.45rem;flex-wrap:wrap}
+button{color:inherit;background:#253034;border:1px solid #49595b;border-radius:4px;padding:.65rem .85rem;font:inherit;cursor:pointer}button:focus-visible,canvas:focus-visible{outline:2px solid #b9edff;outline-offset:3px}
+.workbench{display:grid;grid-template-columns:minmax(0,1fr) 3rem;gap:.65rem;align-items:start}
+.palette{display:grid;gap:.45rem}.palette{position:relative}.color-editor{position:absolute;left:1px;width:calc(100% - 2px);height:1px;opacity:0;pointer-events:none;z-index:-1}.swatch{width:3rem;height:3rem;padding:0;background:var(--swatch);position:relative}
+.swatch[aria-pressed=true]{border-color:#eef6fa;outline:1px solid #eef6fa;outline-offset:2px}.swatch[aria-pressed=true]::after{content:"";position:absolute;inset:calc(50% - .2rem);background:#fff;border:1px solid #20282a;border-radius:50%}
+@media(max-width:600px){.workbench{grid-template-columns:minmax(0,1fr) 2.25rem;gap:.5rem}.swatch{width:2.25rem;height:2.25rem}}
+#stage{position:relative;background:#182227;border:1px solid #3c494b}canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none;cursor:crosshair}
+#stage:fullscreen canvas{height:100%;object-fit:contain}#status{position:absolute;inset:auto 1rem 1rem;background:#111d;padding:.8rem}
+@media(max-width:600px){main{padding-top:1.2rem}button{font-size:.875rem}}
+</style>
+<main>
+<header><div><h1>Maelstrom</h1><p id="help">Зажмите кнопку мыши или коснитесь воды и потяните.</p></div>
+<nav aria-label="Управление"><button id="pause">Пауза</button><button id="reset">Сбросить</button><button id="full">На весь экран</button></nav></header>
+<div class="workbench"><div id="stage"><canvas id="water" width="960" height="540" tabindex="0" aria-label="Интерактивная жидкость. Для воздействия с клавиатуры используйте стрелки и пробел." aria-describedby="help"></canvas><p id="status" role="status" hidden></p></div>
+<div class="palette" role="group" aria-label="Цвета жидкости и кисти">
+<button class="swatch" type="button" data-color="#7ac9f5" style="--swatch:#7ac9f5" aria-label="Голубой" title="Голубая струя" aria-pressed="true"></button>
+<button class="swatch" type="button" data-color="#d8f6ff" style="--swatch:#d8f6ff" aria-label="Ледяной белый" title="Светлое поле" aria-pressed="false"></button>
+<button class="swatch" type="button" data-color="#123447" style="--swatch:#123447" aria-label="Тёмно-синий" title="Тёмные полосы справа" aria-pressed="false"></button>
+<button class="swatch" type="button" data-color="#ad6035" style="--swatch:#ad6035" aria-label="Медный" title="Медные полосы слева" aria-pressed="false"></button>
+<button class="swatch" type="button" data-color="#40221b" style="--swatch:#40221b" aria-label="Тёмно-коричневый" title="Тёмная струя слева" aria-pressed="false"></button>
+<button class="swatch" type="button" data-color="#a56ad4" style="--swatch:#a56ad4" aria-label="Фиолетовый" title="Дополнительный цвет кисти" aria-pressed="false"></button>
+<input class="color-editor" id="custom-color" type="color" value="#7ac9f5" tabindex="-1" aria-label="Изменить цвет выбранного квадратика">
+</div></div>
+</main>
+<script src="fluid.js"></script>
+</html>
+
+
+
+
