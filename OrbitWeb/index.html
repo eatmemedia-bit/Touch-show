@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Световые следы</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#eee;font:14px system-ui,sans-serif}
+main{width:min(1240px,100% - 32px);margin:24px auto}header,nav,summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:12px}h1{font-size:clamp(23px,4vw,36px);margin:0;font-weight:600}
+button,summary{background:#24252c;border:1px solid #494b58;color:inherit;padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+button:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid #92baff;outline-offset:3px}
+#stage{position:relative;background:#141417;border:1px solid #33353e}canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:crosshair}
+#stage:fullscreen canvas{width:100%;height:100%;aspect-ratio:auto}p{color:#b4b6c1;margin:10px 0}
+details{margin-top:12px}summary{display:list-item;width:max-content}.controls{display:flex;gap:14px 22px;flex-wrap:wrap;padding:12px 0}
+label{display:flex;flex-direction:column;gap:5px}input{accent-color:#7ba7ff}#status:empty{display:none}
+
+body{background:#080b12;color:#e4eaff;font-family:system-ui}
+h1{letter-spacing:-.04em}button,summary{background:#141c2b;border-color:#2b384e;border-radius:20px}
+button:hover,summary:hover{background:#22334d}#stage{border-color:#202a3b;border-radius:14px;overflow:hidden}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:18px}
+fieldset{min-width:0;border:1px solid #26314a;border-radius:14px;padding:14px 18px;background:#0e1420}
+legend{font-weight:600;color:#88b9ff}label{display:grid;grid-template-columns:1fr auto;margin:10px 0;color:#ced7e9}
+output{font-variant-numeric:tabular-nums;color:#8ebeff}input[type=range]{grid-column:1/-1;width:100%;margin:3px 0}
+input[type=color]{background:transparent;border:0;width:58px;height:30px}
+body.embed main{width:100%;margin:0}body.embed main>:not(#stage){display:none}
+body.embed #stage{border:0;border-radius:0}body.embed canvas{height:100dvh}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Световые следы</h1><nav aria-label="Управление"><button id="pause">Пауза</button><button id="reset">Сбросить ракурс</button><button id="full">На весь экран</button><button id="record">Записать ролик</button></nav></header>
+<div id="stage"><canvas id="canvas" tabindex="0" aria-label="Интерактивное трёхмерное облако частиц" aria-describedby="help"></canvas></div>
+<p id="help">ЛКМ или касание — разлёт, окраска и завихрение. ПКМ и движение мыши — поворот. Колесо — масштаб. С клавиатуры используйте стрелки, + / − и пробел.</p>
+<details><summary>Настройки сцены</summary><div class="controls"><fieldset><legend>Движение</legend><label>Общее движение<output id="omotion">0.86</output><input type="range" min="0" max="3" step="0.01" id="motion" value="0.86"></label><label>Автовращение, °/с<output id="ospin">1.8</output><input type="range" min="-60" max="60" step="0.1" id="spin" value="1.8"></label><label>Масштаб<output id="ozoom">1</output><input type="range" min="0.3" max="3" step="0.01" id="zoom" value="1"></label></fieldset><fieldset><legend>Взаимодействие</legend><label>Радиус пятна<output id="oradius">0.251</output><input type="range" min="0.01" max="0.6" step="0.001" id="radius" value="0.251"></label><label>Мягкость границы<output id="oedge">0.631</output><input type="range" min="0.01" max="1" step="0.001" id="edge" value="0.631"></label><label>Сила разлёта<output id="oforce">10</output><input type="range" min="0" max="30" step="0.1" id="force" value="10"></label><label>Завихрение<output id="oswirl">8</output><input type="range" min="0" max="25" step="0.1" id="swirl" value="8"></label><label>Память цвета, с<output id="omemory">1</output><input type="range" min="0.1" max="6" step="0.1" id="memory" value="1"></label></fieldset><fieldset><legend>Свет и следы</legend><label>Длина следа<output id="olength">90</output><input type="range" min="0" max="150" step="1" id="length" value="90"></label><label>Яркость следа<output id="oopacity">0.78</output><input type="range" min="0" max="1" step="0.01" id="opacity" value="0.78"></label><label>Размер точек<output id="osize">1.3</output><input type="range" min="0.4" max="3" step="0.05" id="size" value="1.3"></label><label>Свечение точек<output id="oglow">1</output><input type="range" min="0" max="5" step="0.05" id="glow" value="1"></label><label>Подсветка сзади<output id="ofill">0.53</output><input type="range" min="0" max="1" step="0.01" id="fill" value="0.53"></label></fieldset><fieldset><legend>Палитра</legend><label>Цвет частиц 1<input type="color" id="cool" value="#0662ff"></label><label>Цвет частиц 2<input type="color" id="warm" value="#ff2908"></label><label>Цвет пятна<input type="color" id="tint" value="#00bbff"></label><label>Самосвечение пятна<output id="oemission">0.988</output><input type="range" min="0" max="2" step="0.001" id="emission" value="0.988"></label></fieldset></div><button id="defaults">Вернуть исходные настройки</button></details><p id="status" role="status"></p></main><script>(()=>{
+function seed(i){
+  const j=i*stride,k=i*3;
+  for(let n=0;n<3;n++){
+    particles[j+n]=Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283185*Math.random());
+    velocity[k+n]=0;
+  }
+  particles[j+6]=Math.random();
+  particles[j+7]=0;
+  particles[j+8]=.95;
+}
+const center=new Float32Array(3);
+function advance(dt,R,zoom,aspect,mouse){
+  const h=dt*value('motion'), drag=Math.exp(-.72*h);
+  const radius=value('radius'),edge=value('edge'),scatter=value('force'),swirl=value('swirl'),memory=value('memory');
+  elapsed+=h;
+  const phase=elapsed*.29;
+  let sx=0,sy=0,sz=0;
+  for(let i=0;i<count;i++){
+    const j=i*stride,k=i*3;
+    let x=particles[j],y=particles[j+1],z=particles[j+2];
+    let ax=Math.sin(.81*y+phase)-Math.cos(.78*z-phase)-.16*x-.29*y;
+    let ay=Math.sin(.81*z+phase)-Math.cos(.78*x-phase)-.16*y+.29*x;
+    let az=Math.sin(.81*x+phase)-Math.cos(.78*y-phase)-.16*z;
+    let ink=Math.max(0,particles[j+7]-h/memory);
+    if(mouse.paint){
+      const X=x-center[0],Y=y-center[1],Z=z-center[2];
+      const depth=x*R[2]+y*R[5]+z*R[8],s=1.23*zoom/(14-depth);
+      const dx=(R[0]*X+R[6]*Z)*s+(.5-mouse.x)*aspect;
+      const dy=(R[1]*X+R[4]*Y+R[7]*Z)*s+.5-mouse.y;
+      const d=Math.hypot(dx,dy),u=clamp((radius-d)/(radius*edge),0,1),w=u*u*(3-2*u);
+      ink+=Math.max(0,w-ink)*Math.min(1,10*h);
+      const a=depth*1.55+elapsed*2.1, inv=1/Math.max(.004,d);
+      const push=scatter*(.65+.35*Math.cos(a)),turn=swirl*(.75+.65*Math.sin(a));
+      const fx=(dx*push-dy*turn)*inv+.38*swirl*Math.sin(17*dy+a);
+      const fy=(dy*push+dx*turn)*inv+.38*swirl*Math.sin(17*dx+a);
+      const fz=.55*swirl*Math.cos(a);
+      ax+=w*(R[0]*fx+R[1]*fy+R[2]*fz);
+      ay+=w*(R[4]*fy+R[5]*fz);
+      az+=w*(R[6]*fx+R[7]*fy+R[8]*fz);
+    }
+    particles[j+7]=ink;
+    x+=h*(velocity[k]=(velocity[k]+h*ax)*drag);
+    y+=h*(velocity[k+1]=(velocity[k+1]+h*ay)*drag);
+    z+=h*(velocity[k+2]=(velocity[k+2]+h*az)*drag);
+    if(x*x+y*y+z*z>88)seed(i);
+    else {particles[j]=x;particles[j+1]=y;particles[j+2]=z}
+    sx+=particles[j];sy+=particles[j+1];sz+=particles[j+2];
+  }
+  center.set([sx*.75/count,sy*.75/count,sz*.75/count]);
+}
+function createRenderer(gl){
+  const program = (vertex, fragment) => {
+    const shader = (type, source) => {
+      const result = gl.createShader(type);
+      gl.shaderSource(result, source);
+      gl.compileShader(result);
+      if (!gl.getShaderParameter(result, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(result));
+      return result;
+    };
+    const result = gl.createProgram();
+    const vs = shader(gl.VERTEX_SHADER, vertex), fs = shader(gl.FRAGMENT_SHADER, fragment);
+    gl.attachShader(result, vs); gl.attachShader(result, fs); gl.linkProgram(result);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(result));
+    return result;
+  };
+  const shader = program(`#version 300 es
+    precision highp float;
+    uniform highp sampler2D historyTex;
+    uniform mat3 view;
+    uniform vec3 cool,warm,tint,center;
+    uniform float zoom,aspect,size,opacity,emission,fill;
+    uniform int head,steps;
+    uniform bool dots;
+    layout(location=0) in vec3 style;
+    out vec4 light; out float valid;
+    void main(){
+      int i=gl_InstanceID;
+      int age=gl_VertexID;
+      vec4 p=texelFetch(historyTex,ivec2(i,(head-age+82)%82),0);
+      vec3 v=view*p.xyz;
+      float d=14.-v.z; v.xy-=(view*center).xy;
+      gl_Position=vec4(v.xy*vec2(2.46*zoom/aspect,2.46*zoom),0.,d);
+      float depth=clamp(13./d,.6,2.);
+      gl_PointSize=max(4.,size*depth*(7.+9.*style.x));
+      vec3 c=mix(mix(cool,warm,smoothstep(.35,.65,style.x)),tint,style.y);
+      float fade=1.-float(age)/float(max(1,steps));
+      c*=1.-(1.-fill)*.65*clamp(.5-v.z*.1,0.,1.);
+      c+=style.y*emission*(.45*tint+.12);
+      float a=dots?1.:opacity*.68*fade*fade;
+      valid=p.w==style.x?1.:0.;
+      light=vec4(c,a*style.z*1.*depth);
+    }`,`#version 300 es
+    precision highp float;
+    uniform bool dots;
+    uniform float glow; in vec4 light; in float valid;
+    out vec4 frag;
+    void main(){
+      if(valid<.99999) discard; frag=light;
+      if(dots){
+        vec2 uv=2.*gl_PointCoord-1.;
+        float r=dot(uv,uv);
+        float core=exp(-64.*r);
+        frag.rgb+=vec3(.62*core);
+        frag.a*=core+glow*.24*exp(-5.*r)*(1.-smoothstep(.6,1.,r));
+      }
+    }`);
+  gl.useProgram(shader);
+  const u = name=>gl.getUniformLocation(shader,name);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,count,82);
+  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride*4,24);
+  gl.vertexAttribDivisor(0,1);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+  gl.clearColor(.008,.015,.035,1);
+
+  // The current row follows the heads. Freeze one sample every 50 ms.
+  let head=0, timer=0, available=0;
+  const row=new Float32Array(count*4);
+  return function render(view,zoom,aspect,dt,warmup=false){
+    timer+=dt;
+    if(timer>=.05){
+      timer%=.05;
+      head=(head+1)%82;
+      available=Math.min(80,available+1);
+    }
+    for(let i=0;i<count;i++){
+      const j=i*stride,k=i*4;
+      row[k]=particles[j];
+      row[k+1]=particles[j+1];
+      row[k+2]=particles[j+2];
+      row[k+3]=particles[j+6];
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,head,count,1,gl.RGBA,gl.FLOAT,row);
+    if(warmup) return;     gl.bufferData(gl.ARRAY_BUFFER,particles,gl.STREAM_DRAW);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniformMatrix3fv(u('view'),false,view);
+    gl.uniform3fv(u('center'),center);gl.uniform1f(u('zoom'),zoom);
+    gl.uniform1f(u('aspect'),aspect);
+    gl.uniform1f(u('size'),value('size')*canvas.height/800*Math.sqrt(zoom));
+    for(const id of ['opacity','emission','glow','fill']) gl.uniform1f(u(id),value(id));
+    for(const id of ['cool','warm','tint']) gl.uniform3fv(u(id),color(id));
+    const steps=Math.round(value('length')*.5);
+    gl.uniform1i(u('head'),head);
+    gl.uniform1i(u('steps'),steps);
+    gl.uniform1i(u('dots'),0);
+    if(steps) gl.drawArraysInstanced(gl.LINE_STRIP,0,Math.min(steps,available)+1,count);
+    gl.uniform1i(u('dots'),1);
+    gl.drawArraysInstanced(gl.POINTS,0,1,count);
+  };
+}
+
+if(location.search.includes('embed=1')) document.body.classList.add('embed');
+for(const el of document.querySelectorAll('input[type=range]')) el.addEventListener('input',()=>document.getElementById('o'+el.id).value=el.value);
+'use strict';
+const byId = id => document.getElementById(id);
+const canvas = byId('canvas');
+const status = byId('status');
+const value = id => byId(id).valueAsNumber;
+const color = id => byId(id).value.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const count=1400, stride=9, particles=new Float32Array(count*stride), velocity=new Float32Array(count*3), lifetime=new Float32Array(count); let elapsed=0;
+try { start(); } catch (error) {
+  status.textContent = 'Для просмотра нужен браузер с поддержкой WebGL 2.';
+  console.error(error);
+}
+function start() {
+  const gl = canvas.getContext('webgl2', {alpha:false, antialias:true});
+  if (!gl) throw new Error('WebGL 2 unavailable');
+  const render=createRenderer(gl);
+  const pointer = {x:.5, y:.5, paint:false, orbit:false};
+  let yaw=0, pitch=0, zoom=value("zoom"), previous=performance.now(), paused=false;
+  for(let i=0;i<count;i++) seed(i,true);
+  const identity=[1,0,0,0,1,0,0,0,1];
+  for(let n=0;n<64;n++){
+    advance(.05,identity,zoom,1,pointer);
+    render(identity,zoom,1,.05,true);
+  }
+  previous=performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    byId('zoom').value=zoom; byId('ozoom').value=byId('zoom').value;
+    const dt=Math.min(.032,(now-previous)/1000); previous=now;
+    const width=Math.max(2,Math.round(canvas.clientWidth*Math.min(devicePixelRatio,1.5)));
+    const height=Math.max(2,Math.round(canvas.clientHeight*Math.min(devicePixelRatio,1.5)));
+    if (canvas.width!==width||canvas.height!==height) {canvas.width=width;canvas.height=height;}
+    const aspect=width/height;
+    if(!paused && !pointer.orbit) yaw+=value('spin')*dt*Math.PI/180;
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch);
+    const view=[cy,sx*sy,-cx*sy,0,cx,sx,sy,-sx*cy,cx*cy];
+    if(!paused) {
+      advance(dt,view,zoom,aspect,pointer);
+    }
+    render(view,zoom,aspect,paused?0:dt*value("motion"));
+  }
+  function position(event) {
+    const bounds=canvas.getBoundingClientRect();
+    pointer.x=clamp((event.clientX-bounds.left)/bounds.width,0,1);
+    pointer.y=clamp(1-(event.clientY-bounds.top)/bounds.height,0,1);
+  }
+  canvas.addEventListener('contextmenu', event=>event.preventDefault());
+  canvas.addEventListener('pointerdown', event=>{
+    if(event.button!==0 && event.button!==2)return;
+    position(event);canvas.setPointerCapture(event.pointerId);
+    pointer.orbit=event.button===2;pointer.paint=!pointer.orbit;
+  });
+  canvas.addEventListener('pointermove',event=>{
+    const x=pointer.x,y=pointer.y;position(event);
+    if(pointer.orbit){yaw+=(pointer.x-x)*5;pitch=clamp(pitch-(pointer.y-y)*4,-1.38,1.38);}
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(name,()=>{pointer.paint=false;pointer.orbit=false;});
+  canvas.addEventListener('wheel',event=>{event.preventDefault();zoom=clamp(zoom*Math.exp(-event.deltaY*(event.deltaMode===1?.036:.0014)),.3,3);},{passive:false});
+  canvas.addEventListener('keydown',event=>{
+    if(event.key===' ')pointer.paint=true;
+    else if(event.key==='ArrowLeft')yaw-=.11;
+    else if(event.key==='ArrowRight')yaw+=.11;
+    else if(event.key==='ArrowUp')pitch=clamp(pitch+.1,-1.38,1.38);
+    else if(event.key==='ArrowDown')pitch=clamp(pitch-.1,-1.38,1.38);
+    else if(event.key==='+'||event.key==='=')zoom=clamp(zoom*1.1,.3,3);
+    else if(event.key==='-')zoom=clamp(zoom/1.1,.3,3);
+    else return;
+    event.preventDefault();
+  });
+  canvas.addEventListener('keyup',event=>{if(event.key===' ')pointer.paint=false;});
+  canvas.addEventListener('blur',()=>{pointer.paint=pointer.orbit=false;});
+  byId('pause').onclick=()=>{paused=!paused;byId('pause').textContent=paused?'Продолжить':'Пауза';};
+  byId('reset').onclick=()=>{yaw=0;pitch=0;zoom=1;};
+  byId('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await byId('stage').requestFullscreen();}catch{status.textContent='Полноэкранный режим недоступен.';}};
+  byId('zoom').oninput=()=>zoom=value('zoom');
+  byId('defaults').onclick=()=>{
+    for(const input of document.querySelectorAll('input')){
+      input.value=input.defaultValue; input.dispatchEvent(new Event('input'));
+    }
+    byId('reset').click();
+  };
+  let recorder, stream;
+  byId('record').onclick=()=>{
+    if(recorder?.state==='recording'){recorder.stop();return;}
+    if(!canvas.captureStream||!window.MediaRecorder){status.textContent='Запись не поддерживается этим браузером.';return;}
+    try {
+      stream=canvas.captureStream(30);
+      const mime=['video/webm;codecs=vp8','video/webm','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type));
+      recorder=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:6500000}:undefined);
+      const chunks=[];
+      recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+      recorder.onstop=()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        byId('record').textContent='Записать ролик';
+        const type=recorder.mimeType||'video/webm';
+        const url=URL.createObjectURL(new Blob(chunks,{type}));
+        const link=document.createElement('a');link.href=url;link.download=type.includes('mp4')?'particles.mp4':'particles.webm';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        status.textContent='Запись готова.';
+      };
+      recorder.start();byId('record').textContent='Остановить запись';status.textContent='Идёт запись.';
+    }catch(error){stream?.getTracks().forEach(track=>track.stop());status.textContent='Запись не запустилась.';console.error(error);}
+  };
+  requestAnimationFrame(frame);
+}
+})();</script></body></html>
