@@ -50,7 +50,7 @@ button[aria-pressed=true] .off,button[aria-pressed=false] .on{display:none}
 <path d="M10 19a10 10 0 1 1 17 0" opacity=".8"/><path d="M6 22a15 15 0 1 1 25 0" opacity=".45"/>
 <path d="M15 33V14a3.25 3.25 0 0 1 6.5 0v13-4a3.2 3.2 0 0 1 6.4 0v5-2a3.2 3.2 0 0 1 6.4 0v4a3.2 3.2 0 0 1 6.4 0v7c0 6-4 9-4 14H20c0-4-4-6-7-10l-6-8c-2.5-3.5 1-7 4-4z" fill="#100c08"/>
 </svg><div>Чтобы получить подарок,<span>коснитесь дважды</span></div></div>
-<audio id="player" loop playsinline preload="metadata"></audio>
+<audio id="player" loop playsinline preload="auto"></audio>
 <button id="soundToggle" aria-label="Включить музыку" aria-pressed="false">
 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-width="1"/>
@@ -272,18 +272,27 @@ const levels=atob('AAAAAAAAAAAJDg0WDBQLFAoTChEMExAUERcMEhQhDRgQHRAlDioPLA4rDCgJJ
 
 audio.src=originalURL;
 audio.volume=value('volume');
-let touched=false;
+let musicEnabled=true;
 function syncSound(){
  sound.setAttribute('aria-pressed',String(!audio.paused));
  sound.setAttribute('aria-label',audio.paused?'Включить музыку':'Выключить музыку');
 }
-async function music(){
- try{await audio.play()}catch(e){syncSound()}
+function music(){
+ if(!musicEnabled||document.hidden||!audio.paused)return;
+ audio.play().catch(syncSound);
 }
-sound.onclick=()=>{touched=true;if(audio.paused)music();else audio.pause()};
-audio.onplaying=audio.onpause=syncSound;
-canvas.addEventListener('pointerdown',()=>{if(!touched){touched=true;music()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.pause()});
+sound.onclick=()=>{
+ if(audio.paused){musicEnabled=true;music()}
+ else{musicEnabled=false;audio.pause()}
+ syncSound();
+};
+audio.onplay=audio.onplaying=audio.onpause=audio.onerror=syncSound;
+for(const event of ['pointerdown','pointerup','click','keydown']){
+ canvas.addEventListener(event,music);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.pause();else music()});
+window.addEventListener('pageshow',music);
+music();
 function analyse(dt){
   let low=0,mid=0;
   if(!audio.paused){
